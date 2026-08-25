@@ -1,0 +1,203 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  DRIVER
+  ADMIN
+}
+
+// USERS TABLE
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  password  String
+  phone     String?
+  role      Role     @default(USER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  driverProfile  Driver?
+  rideSearches   RideSearch[]
+  scheduledRides ScheduledRide[]
+  bookings       Booking[]
+  payments       Payment[]
+  ratings        Rating[]
+  notifications  Notification[]
+  supportTickets SupportTicket[]
+  couponUses     CouponRedemption[]
+  savedPlaces    SavedPlace[]
+}
+
+// DRIVER TABLE (Onboarding + Dashboard)
+model Driver {
+  id            Int     @id @default(autoincrement())
+  userId        Int     @unique
+  licenseNo     String
+  vehicleModel  String?
+  vehiclePlate  String?
+  approved      Boolean @default(false)
+  totalEarnings Float   @default(0)
+
+  user          User            @relation(fields: [userId], references: [id])
+  assignedRides Booking[]
+  ratings       Rating[]
+  location      DriverLocation? // ← ADD THIS LINE
+}
+
+// RIDE SEARCH
+model RideSearch {
+  id        Int      @id @default(autoincrement())
+  pickup    String
+  dropoff   String
+  createdAt DateTime @default(now())
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id])
+}
+
+// SCHEDULED RIDE
+model ScheduledRide {
+  id              Int      @id @default(autoincrement())
+  pickupTime      String
+  customTime      String?
+  pickupLocation  String
+  dropoffLocation String
+  createdAt       DateTime @default(now())
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id])
+}
+
+// BOOKINGS (Core Ride System)
+model Booking {
+  id              Int      @id @default(autoincrement())
+  pickupLocation  String
+  dropoffLocation String
+  pickupLat       Float?
+  pickupLng       Float?
+  dropoffLat      Float?
+  dropoffLng      Float?
+  distanceKm      Float?
+  durationMin     Float?
+  price           Float?
+  status          String   @default("PENDING")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  userId   Int
+  driverId Int?
+
+  user    User     @relation(fields: [userId], references: [id])
+  driver  Driver?  @relation(fields: [driverId], references: [id])
+  payment Payment?
+  rating  Rating?
+}
+
+// PAYMENTS
+model Payment {
+  id            Int      @id @default(autoincrement())
+  amount        Float
+  method        String
+  status        String   @default("PENDING")
+  transactionId String?
+  createdAt     DateTime @default(now())
+
+  bookingId Int @unique
+  userId    Int
+
+  booking Booking @relation(fields: [bookingId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+}
+
+// RATINGS
+model Rating {
+  id     Int     @id @default(autoincrement())
+  stars  Int
+  review String?
+
+  bookingId Int  @unique
+  userId    Int
+  driverId  Int?
+
+  booking Booking @relation(fields: [bookingId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+  driver  Driver? @relation(fields: [driverId], references: [id])
+}
+
+// COUPONS
+model Coupon {
+  id       Int      @id @default(autoincrement())
+  code     String   @unique
+  discount Float
+  expiry   DateTime
+  active   Boolean  @default(true)
+
+  redemptions CouponRedemption[]
+}
+
+model CouponRedemption {
+  id       Int      @id @default(autoincrement())
+  userId   Int
+  couponId Int
+  usedAt   DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id])
+  coupon Coupon @relation(fields: [couponId], references: [id])
+}
+
+// NOTIFICATIONS
+model Notification {
+  id        Int      @id @default(autoincrement())
+  message   String
+  seen      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id])
+}
+
+// SUPPORT TICKETS
+model SupportTicket {
+  id        Int      @id @default(autoincrement())
+  subject   String
+  message   String
+  status    String   @default("OPEN")
+  createdAt DateTime @default(now())
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id])
+}
+
+model SavedPlace {
+  id        Int      @id @default(autoincrement())
+  label     String // e.g., "Home", "Work"
+  address   String
+  coordsLat Float
+  coordsLng Float
+  createdAt DateTime @default(now())
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id])
+}
+
+// ==================== ADD THIS NEW MODEL ====================
+// DRIVER LOCATION (GPS Tracking)
+model DriverLocation {
+  id        Int      @id @default(autoincrement())
+  driverId  Int      @unique
+  lat       Float
+  lng       Float
+  address   String?
+  isOnline  Boolean  @default(false)
+  updatedAt DateTime @default(now()) @updatedAt
+
+  driver Driver @relation(fields: [driverId], references: [id])
+}
